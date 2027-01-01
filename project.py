@@ -1,5 +1,6 @@
 import streamlit as st
 import shelve
+from ranks import ensure_user_fields
 
 
 DB_FILE = "server_bank_db"
@@ -90,14 +91,15 @@ if st.button("Войти / Создать аккаунт", type="primary"):
         # -----------------------------
         if nickname not in db:
 
-            db[nickname] = {
+            new_user = ensure_user_fields({
                 "password": password,
                 "balance": 1000.0,
                 "credit_limit": 60000.0,
                 "loans": [],
-                "lines_ticket": None
-            }
+                "lines_tickets": []
+            })
 
+            db[nickname] = new_user
             db.sync()
 
             st.session_state.nickname = nickname
@@ -111,7 +113,7 @@ if st.button("Войти / Создать аккаунт", type="primary"):
                 "credit_taken": 0
             }
 
-            st.success("Аккаунт создан! Баланс: 1000 ₽")
+            st.success("Аккаунт создан! Баланс: 1000 ₽ (+1 жетон для испытания в рулетке)")
             st.rerun()
 
         # -----------------------------
@@ -125,18 +127,7 @@ if st.button("Войти / Создать аккаунт", type="primary"):
                 st.error("Неверный пароль!")
                 st.stop()
 
-            # Старым пользователям добавляем недостающие поля
-            if "balance" not in user_data:
-                user_data["balance"] = 1000.0
-
-            if "credit_limit" not in user_data:
-                user_data["credit_limit"] = 60000.0
-
-            if "loans" not in user_data:
-                user_data["loans"] = []
-
-            if "lines_ticket" not in user_data:
-                user_data["lines_ticket"] = None
+            user_data = ensure_user_fields(user_data)
 
             db[nickname] = user_data
             db.sync()

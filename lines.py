@@ -10,7 +10,7 @@ TICKET_PRICE = 1000
 TICKET_CHANCES = [
     (0.02, 50),
     (0.05, 35),
-    
+
 ]
 
 
@@ -70,7 +70,6 @@ if not username:
         "во вкладке «Регистрация»."
     )
     st.stop()
-
 
 db = shelve.open(
     DB_FILE,
@@ -148,7 +147,7 @@ try:
     st.write(
         "• **0.02%** → 50%\n\n"
         "• **0.20%** → 35%\n\n"
-        
+
     )
 
     st.divider()
@@ -173,9 +172,9 @@ try:
     else:
 
         if st.button(
-            "🎟️ Купить билет за 1000 ₽",
-            type="primary",
-            use_container_width=True
+                "🎟️ Купить билет за 1000 ₽",
+                type="primary",
+                use_container_width=True
         ):
 
             # Проверяем баланс ещё раз
@@ -206,8 +205,8 @@ try:
                 )
 
                 user["balance"] = (
-                    current_balance
-                    - TICKET_PRICE
+                        current_balance
+                        - TICKET_PRICE
                 )
 
                 user["lines_tickets"] = tickets
@@ -263,10 +262,9 @@ try:
             )
 
             for number, (index, ticket) in enumerate(
-                unused_tickets,
-                start=1
+                    unused_tickets,
+                    start=1
             ):
-
                 value = float(
                     ticket.get(
                         "value",
@@ -309,10 +307,9 @@ try:
             )
 
             for number, (index, ticket) in enumerate(
-                used_tickets,
-                start=1
+                    used_tickets,
+                    start=1
             ):
-
                 value = float(
                     ticket.get(
                         "value",
