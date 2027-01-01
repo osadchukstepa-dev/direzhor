@@ -1,6 +1,5 @@
 import streamlit as st
-import shelve
-from ranks import ensure_user_fields, get_user_rank
+from ranks import open_safe_db, ensure_user_fields, get_user_rank
 
 st.set_page_config(
     page_title="Elbrus bank",
@@ -9,14 +8,7 @@ st.set_page_config(
     initial_sidebar_state="collapsed",
 )
 
-DB_FILE = "server_bank_db"
 ADMIN_CODE = "248769794510455"
-
-@st.cache_resource
-def get_global_db():
-    return {}
-
-global_db = get_global_db()
 
 defaults = {
     "n": 60000.0,
@@ -72,7 +64,7 @@ ban_info = {}
 
 if nickname:
     try:
-        db = shelve.open(DB_FILE, writeback=True)
+        db = open_safe_db()
         if nickname in db:
             user = ensure_user_fields(db[nickname])
             u_rank = get_user_rank(user)
@@ -81,14 +73,15 @@ if nickname:
             last_cel = user.get("last_celebrated_rank")
             if last_cel is None:
                 user["last_celebrated_rank"] = current_rank_id
+                db[nickname] = user
+                db.sync()
             elif last_cel != current_rank_id:
                 user["last_celebrated_rank"] = current_rank_id
+                db[nickname] = user
+                db.sync()
                 st.balloons()
                 st.toast(f"🎉 Новое звание: {u_rank['icon']} {u_rank['name']}!", icon="🏆")
                 st.success(f"🎊 **ПОВЫШЕНИЕ ЗВАНИЯ!** Поздравляем, вы достигли уровня **{u_rank['icon']} {u_rank['name']}**!")
-
-            db[nickname] = user
-            db.sync()
 
             current_user_rank_label = f"{u_rank['icon']} {u_rank['name']}"
             st.session_state.b = float(user.get("balance", 1000.0))
@@ -104,7 +97,6 @@ if nickname:
                     "appeal_sent": bool(user.get("ban_appeal", False)),
                     "appeal_text": str(user.get("ban_appeal_text", ""))
                 }
-        db.close()
     except Exception as e:
         st.error(f"Ошибка базы данных: {e}")
 
@@ -130,9 +122,6 @@ with st.sidebar:
             st.session_state.is_admin = False
             st.rerun()
 
-# =========================================================
-# ЭКРАН БЛОКИРОВКИ И АПЕЛЛЯЦИИ
-# =========================================================
 if user_banned_state:
     st.error("⛔ **ВАШ АККАУНТ ЗАБЛОКИРОВАН АДМИНИСТРАТОРОМ**")
     st.write(f"**Причина блокировки:** {ban_info['reason']}")
@@ -146,15 +135,12 @@ if user_banned_state:
             appeal_msg = st.text_area("Напишите объяснение для администратора:", placeholder="Прошу разблокировать, я всё верну вовремя...")
             if st.button("📨 Отправить апелляцию на разбан", type="primary"):
                 if appeal_msg.strip():
-                    db = shelve.open(DB_FILE, writeback=True)
-                    try:
-                        u_save = ensure_user_fields(db[nickname])
-                        u_save["ban_appeal"] = True
-                        u_save["ban_appeal_text"] = appeal_msg.strip()
-                        db[nickname] = u_save
-                        db.sync()
-                    finally:
-                        db.close()
+                    db = open_safe_db()
+                    u_save = ensure_user_fields(db[nickname])
+                    u_save["ban_appeal"] = True
+                    u_save["ban_appeal_text"] = appeal_msg.strip()
+                    db[nickname] = u_save
+                    db.sync()
                     st.success("✅ Запрос на разбан отправлен администратору!")
                     st.rerun()
                 else:
@@ -165,17 +151,14 @@ if user_banned_state:
     if st.session_state.is_admin:
         st.divider()
         if st.button("🛡️ Снять бан (кнопка для теста админа)"):
-            db = shelve.open(DB_FILE, writeback=True)
-            try:
-                u_save = ensure_user_fields(db[nickname])
-                u_save["is_banned"] = False
-                u_save["ban_reason"] = ""
-                u_save["ban_appeal"] = False
-                u_save["ban_appeal_text"] = ""
-                db[nickname] = u_save
-                db.sync()
-            finally:
-                db.close()
+            db = open_safe_db()
+            u_save = ensure_user_fields(db[nickname])
+            u_save["is_banned"] = False
+            u_save["ban_reason"] = ""
+            u_save["ban_appeal"] = False
+            u_save["ban_appeal_text"] = ""
+            db[nickname] = u_save
+            db.sync()
             st.rerun()
 
     if st.button("🚪 Выйти из аккаунта"):
@@ -198,3 +181,4 @@ if st.session_state.is_admin:
 
 pg = st.navigation(pages_list, position="top")
 pg.run()
+
