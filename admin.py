@@ -1,528 +1,209 @@
 import streamlit as st
-import shelve
 from datetime import date
+from ranks import RANKS_CONFIG, open_safe_db, ensure_user_fields, get_user_rank, _get_gh_token
 
-DB_FILE = "server_bank_db"
 CREDIT_REWARD = 500.0
-
 st.title("🛡️ Админ-панель")
 
-# Проверка доступа
 if not st.session_state.get("is_admin", False):
     st.error("⛔ Доступ запрещён.")
     st.stop()
 
-
 def money(value):
     return f"{float(value):,.2f} ₽".replace(",", " ")
 
+if _get_gh_token():
+    st.success("☁️ Синхронизация с GitHub активна — все данные сохраняются в репозиторий.")
+else:
+    st.warning("⚠️ Токен GitHub не найден (работает локальное сохранение в bank_storage.json).")
 
-def prepare_user(user):
-    if not isinstance(user, dict):
-        user = {}
+db = open_safe_db()
 
-    user.setdefault("password", "")
-    user.setdefault("balance", 1000.0)
-    user.setdefault("credit_limit", 60000.0)
-    user.setdefault("loans", [])
-    user.setdefault("lines_tickets", [])
+all_users = list()
+for key in db.keys():
+    if key in ["bank_balance", "admin", "__admin__"]:
+        continue
+    if isinstance(db[key], dict):
+        all_users.append(str(key))
 
-    # Поддержка старого билета Lines
-    if not user["lines_tickets"]:
-        old_ticket = user.get("lines_ticket")
+all_users = sorted(set(all_users))
 
-        if old_ticket:
-            user["lines_tickets"] = [old_ticket]
+# =========================================================
+# ВХОДЯЩИЕ АПЕЛЛЯЦИИ НА РАЗБАН ОТ VIP
+# =========================================================
+appeals = list()
+for uname in all_users:
+    u_obj = ensure_user_fields(db[uname])
+    if u_obj.get("is_banned", False) and u_obj.get("ban_appeal", False):
+        appeals.append((uname, u_obj))
 
-    return user
+if appeals:
+    st.subheader(f"📩 Запросы на разбан от VIP ({len(appeals)})")
+    for app_user, app_data in appeals:
+        with st.container(border=True):
+            st.error(f"👑 Пользователь **{app_user}** оспаривает бан!")
+            st.write(f"**Причина бана:** {app_data.get('ban_reason', '—')}")
+            st.info(f"**Сообщение от {app_user}:** {app_data.get('ban_appeal_text', '')}")
 
+            ac1, ac2 = st.columns(2)
+            if ac1.button(f"✅ Разбанить {app_user}", key=f"unban_app_{app_user}", type="primary", use_container_width=True):
+                app_data["is_banned"] = False
+                app_data["ban_reason"] = ""
+                app_data["ban_appeal"] = False
+                app_data["ban_appeal_text"] = ""
+                db[app_user] = app_data
+                db.sync()
+                st.success(f"Пользователь {app_user} разблокирован!")
+                st.rerun()
 
-db = shelve.open(DB_FILE, writeback=True)
-
-try:
-
-    # =========================================================
-    # ПОЛУЧАЕМ ВСЕХ ПОЛЬЗОВАТЕЛЕЙ
-    # =========================================================
-
-    all_users = []
-
-    for key in db.keys():
-
-        # Служебные записи не показываем
-        if key in [
-            "bank_balance",
-            "admin",
-            "__admin__"
-        ]:
-            continue
-
-        try:
-            value = db[key]
-
-            if isinstance(value, dict):
-                all_users.append(str(key))
-
-        except Exception:
-            pass
-
-    all_users = sorted(set(all_users))
-
-    # =========================================================
-    # СТАТИСТИКА
-    # =========================================================
-
-    total_active = 0
-    total_closed = 0
-    total_rewards = 0.0
-
-    for username in all_users:
-
-        user = prepare_user(db[username])
-
-        for loan in user.get("loans", []):
-
-            if loan.get("status") == "closed":
-                total_closed += 1
-
-                total_rewards += float(
-                    loan.get(
-                        "reward",
-                        CREDIT_REWARD
-                    )
-                )
-            else:
-                total_active += 1
-
-    st.subheader("📊 Статистика")
-
-    c1, c2, c3 = st.columns(3)
-
-    with c1:
-        st.metric(
-            "👥 Пользователей",
-            len(all_users)
-        )
-
-    with c2:
-        st.metric(
-            "💳 Активных кредитов",
-            total_active
-        )
-
-    with c3:
-        st.metric(
-            "✅ Закрытых кредитов",
-            total_closed
-        )
-
+            if ac2.button("❌ Отклонить апелляцию", key=f"rej_app_{app_user}", use_container_width=True):
+                app_data["ban_appeal"] = False
+                db[app_user] = app_data
+                db.sync()
+                st.warning("Апелляция отклонена, бан оставлен в силе.")
+                st.rerun()
     st.divider()
 
-    # =========================================================
-    # ПОЛЬЗОВАТЕЛИ
-    # =========================================================
+# =========================================================
+# ОБЩАЯ СТАТИСТИКА
+# =========================================================
+total_active = 0
+total_closed = 0
+for username in all_users:
+    user = ensure_user_fields(db[username])
+    for loan in user.get("loans", list()):
+        if loan.get("status") == "closed":
+            total_closed += 1
+        else:
+            total_active += 1
 
-    st.subheader("👥 Пользователи")
+c1, c2, c3 = st.columns(3)
+c1.metric("👥 Пользователей", len(all_users))
+c2.metric("💳 Активных кредитов", total_active)
+c3.metric("✅ Закрытых кредитов", total_closed)
 
-    if not all_users:
+st.divider()
 
-        st.warning(
-            "Пользователей пока нет в server_bank_db."
-        )
+if not all_users:
+    st.warning("Пользователей пока нет в базе.")
+    st.stop()
 
-        st.write(
-            "Создай аккаунт через вкладку "
-            "«Регистрация», после этого пользователь "
-            "появится здесь."
-        )
+selected_user = st.selectbox("Выберите пользователя для управления", all_users, key="admin_selected_user")
+user = ensure_user_fields(db[selected_user])
 
-        st.stop()
+balance = float(user.get("balance", 1000.0))
+loans = user.get("loans", list())
+active_loans = [l for l in loans if l.get("status", "active") != "closed"]
+closed_loans = [l for l in loans if l.get("status") == "closed"]
+credit_taken = sum(float(l.get("amount", 0)) for l in active_loans)
 
-    # =========================================================
-    # ВЫБОР ПОЛЬЗОВАТЕЛЯ
-    # =========================================================
+st.subheader(f"👤 Профиль: {selected_user}")
+u1, u2, u3 = st.columns(3)
+u1.metric("💰 Баланс", money(balance))
+u2.metric("💳 Активных кредитов", len(active_loans))
+u3.metric("📊 Сумма кредитов", money(credit_taken))
 
-    selected_user = st.selectbox(
-        "Выберите пользователя",
-        all_users,
-        key="admin_selected_user"
-    )
+# =========================================================
+# УПРАВЛЕНИЕ ЛЮБЫМ ЗВАНИЕМ И ЖЕТОНАМИ
+# =========================================================
+st.divider()
+st.subheader("🏅 Управление званием и жетонами")
 
-    user = prepare_user(
-        db[selected_user]
-    )
+u_rank = get_user_rank(user)
+r1, r2, r3 = st.columns(3)
+r1.metric("Текущее звание", f"{u_rank['icon']} {u_rank['name']}")
+r2.metric("Очки репутации", int(user.get("rank_points", 0)))
+r3.metric("Жетоны рулетки", int(user.get("roulette_tokens", 0)))
 
+rank_labels = [f"{r['icon']} {r['name']} (уровень {r['level']})" for r in RANKS_CONFIG]
+chosen_idx = st.selectbox("Выбрать звание для выдачи:", range(len(RANKS_CONFIG)), format_func=lambda i: rank_labels[i], key=f"sel_rank_{selected_user}")
+
+rc1, rc2, rc3 = st.columns(3)
+if rc1.button("✅ Выдать выбранное звание", key=f"set_rank_{selected_user}", type="primary", use_container_width=True):
+    user["manual_rank"] = int(chosen_idx)
     db[selected_user] = user
     db.sync()
+    st.success(f"Пользователю {selected_user} выдано звание: {rank_labels[chosen_idx]}!")
+    st.rerun()
 
-    # =========================================================
-    # ДАННЫЕ ПОЛЬЗОВАТЕЛЯ
-    # =========================================================
+if rc2.button("🔄 Сбросить ручное звание", key=f"rst_rank_{selected_user}", use_container_width=True):
+    user["manual_rank"] = None
+    db[selected_user] = user
+    db.sync()
+    st.info("Ручное звание сброшено — теперь считается по очкам.")
+    st.rerun()
 
-    balance = float(
-        user.get("balance", 1000.0)
-    )
+if rc3.button("🎟️ Выдать +1 жетон рулетки", key=f"give_tok_{selected_user}", use_container_width=True):
+    user["roulette_tokens"] = int(user.get("roulette_tokens", 0)) + 1
+    db[selected_user] = user
+    db.sync()
+    st.success("Начислен +1 жетон!")
+    st.rerun()
 
-    credit_limit = float(
-        user.get("credit_limit", 60000.0)
-    )
+# =========================================================
+# БЛОКИРОВКА (БАН) ПОЛЬЗОВАТЕЛЯ
+# =========================================================
+st.divider()
+st.subheader("⛔ Блокировка аккаунта (Бан)")
 
-    loans = user.get("loans", [])
+if user.get("is_banned", False):
+    st.error(f"Аккаунт **{selected_user}** сейчас ЗАБАНЕН. Причина: {user.get('ban_reason', '—')}")
+    if st.button("🔓 Разбанить пользователя", key=f"unban_btn_{selected_user}", type="primary"):
+        user["is_banned"] = False
+        user["ban_reason"] = ""
+        user["ban_appeal"] = False
+        user["ban_appeal_text"] = ""
+        db[selected_user] = user
+        db.sync()
+        st.success("Пользователь разблокирован!")
+        st.rerun()
+else:
+    ban_reason_input = st.text_input("Причина бана", placeholder="Например: Просрочка возврата долга", key=f"ban_reason_{selected_user}")
+    if st.button("🔨 Забанить пользователя", key=f"ban_btn_{selected_user}"):
+        user["is_banned"] = True
+        user["ban_reason"] = ban_reason_input.strip() or "Нарушение правил банка"
+        user["ban_appeal"] = False
+        db[selected_user] = user
+        db.sync()
+        st.error(f"Пользователь {selected_user} забанен!")
+        st.rerun()
 
-    active_loans = [
-        loan for loan in loans
-        if loan.get("status", "active") != "closed"
-    ]
+# =========================================================
+# АКТИВНЫЕ КРЕДИТЫ
+# =========================================================
+st.divider()
+st.subheader("💳 Активные кредиты")
 
-    closed_loans = [
-        loan for loan in loans
-        if loan.get("status") == "closed"
-    ]
+if not active_loans:
+    st.info("У пользователя нет активных кредитов.")
+else:
+    for loan_index, loan in enumerate(active_loans):
+        loan_name = loan.get("name_kredite", loan.get("name kredite", f"Кредит #{loan_index + 1}"))
+        amount = float(loan.get("amount", 0))
+        repayment = float(loan.get("repayment", 0))
 
-    credit_taken = sum(
-        float(loan.get("amount", 0))
-        for loan in active_loans
-    )
+        with st.expander(f"📌 {loan_name} — {money(amount)}"):
+            st.write(f"**Сумма:** {money(amount)} | **К возврату:** {money(repayment)}")
+            st.write(f"**Срок:** {loan.get('date_start', '—')} — {loan.get('date_end', '—')} | **Ставка:** {float(loan.get('daily_rate', 0)):.2f}%")
 
-    # =========================================================
-    # ИНФОРМАЦИЯ
-    # =========================================================
+            if st.button("✅ Закрыть этот кредит", key=f"close_{selected_user}_{loan_index}", type="primary", use_container_width=True):
+                loan["status"] = "closed"
+                loan["stats"] = "+"
+                loan["closed_date"] = str(date.today())
+                loan["reward"] = CREDIT_REWARD
 
-    st.subheader(
-        f"👤 Пользователь: {selected_user}"
-    )
+                user["balance"] = float(user.get("balance", 1000.0)) + CREDIT_REWARD
+                user["roulette_tokens"] = int(user.get("roulette_tokens", 0)) + 1
+                db[selected_user] = user
+                db.sync()
 
-    c1, c2, c3 = st.columns(3)
+                st.success("✅ Кредит закрыт! Начислено +500 ₽ и +1 жетон рулетки.")
+                st.rerun()
 
-    with c1:
-        st.metric(
-            "💰 Баланс",
-            money(balance)
-        )
-
-    with c2:
-        st.metric(
-            "💳 Активных кредитов",
-            len(active_loans)
-        )
-
-    with c3:
-        st.metric(
-            "📊 Сумма кредитов",
-            money(credit_taken)
-        )
-
-    # =========================================================
-    # LINES
-    # =========================================================
-
+if closed_loans:
     st.divider()
-
-    st.subheader("〰️ Lines")
-
-    tickets = user.get(
-        "lines_tickets",
-        []
-    )
-
-    unused_tickets = [
-        ticket for ticket in tickets
-        if not ticket.get("used", False)
-    ]
-
-    used_tickets = [
-        ticket for ticket in tickets
-        if ticket.get("used", False)
-    ]
-
-    c1, c2 = st.columns(2)
-
-    with c1:
-        st.metric(
-            "🎟️ Неиспользованных",
-            len(unused_tickets)
-        )
-
-    with c2:
-        st.metric(
-            "✓ Использованных",
-            len(used_tickets)
-        )
-
-    if unused_tickets:
-
-        st.write("**Активные билеты:**")
-
-        for number, ticket in enumerate(
-            unused_tickets,
-            start=1
-        ):
-
-            value = float(
-                ticket.get("value", 0)
-            )
-
-            st.success(
-                f"🎟️ Билет #{number} — "
-                f"−{value:.2f}%"
-            )
-
-    # =========================================================
-    # АКТИВНЫЕ КРЕДИТЫ
-    # =========================================================
-
-    st.divider()
-
-    st.subheader("💳 Активные кредиты")
-
-    if not active_loans:
-
-        st.info(
-            "У пользователя нет активных кредитов."
-        )
-
-    else:
-
-        for loan_index, loan in enumerate(
-            active_loans
-        ):
-
-            loan_name = loan.get(
-                "name_kredite",
-                loan.get(
-                    "name kredite",
-                    f"Кредит #{loan_index + 1}"
-                )
-            )
-
-            amount = float(
-                loan.get("amount", 0)
-            )
-
-            repayment = float(
-                loan.get("repayment", 0)
-            )
-
-            with st.expander(
-                f"📌 {loan_name} — {money(amount)}"
-            ):
-
-                st.write(
-                    f"**Сумма:** {money(amount)}"
-                )
-
-                st.write(
-                    f"**К возврату:** {money(repayment)}"
-                )
-
-                st.write(
-                    f"**Дата начала:** "
-                    f"{loan.get('date_start', 'не указано')}"
-                )
-
-                st.write(
-                    f"**Дата окончания:** "
-                    f"{loan.get('date_end', 'не указано')}"
-                )
-
-                st.write(
-                    f"**Ставка:** "
-                    f"{float(loan.get('daily_rate', 0)):.2f}%"
-                )
-
-                lines_discount = float(
-                    loan.get(
-                        "lines_discount",
-                        0
-                    )
-                )
-
-                if lines_discount > 0:
-
-                    st.write(
-                        f"〰️ Lines: "
-                        f"−{lines_discount:.2f}%"
-                    )
-
-                st.warning(
-                    "Этот кредит ещё активен."
-                )
-
-                # =================================================
-                # ЗАКРЫТИЕ ТОЛЬКО АДМИНОМ
-                # =================================================
-
-                if st.button(
-                    "✅ Закрыть этот кредит",
-                    key=f"close_{selected_user}_{loan_index}",
-                    type="primary",
-                    use_container_width=True
-                ):
-
-                    # Перечитываем базу
-                    db.close()
-
-                    db = shelve.open(
-                        DB_FILE,
-                        writeback=True
-                    )
-
-                    current_user = prepare_user(
-                        db[selected_user]
-                    )
-
-                    current_loans = (
-                        current_user.get(
-                            "loans",
-                            []
-                        )
-                    )
-
-                    # Ищем кредит
-                    target = None
-
-                    for current_loan in current_loans:
-
-                        current_name = current_loan.get(
-                            "name_kredite",
-                            current_loan.get(
-                                "name kredite",
-                                ""
-                            )
-                        )
-
-                        current_amount = float(
-                            current_loan.get(
-                                "amount",
-                                0
-                            )
-                        )
-
-                        if (
-                            current_name == loan_name
-                            and
-                            current_amount == amount
-                            and
-                            current_loan.get(
-                                "status",
-                                "active"
-                            ) != "closed"
-                        ):
-
-                            target = current_loan
-                            break
-
-                    if target is None:
-
-                        st.error(
-                            "❌ Кредит не найден."
-                        )
-
-                    else:
-
-                        # Закрываем
-                        target["status"] = "closed"
-
-                        # Хорошая кредитная история
-                        target["stats"] = "+"
-
-                        target["closed_date"] = str(
-                            date.today()
-                        )
-
-                        # Награда
-                        target["reward"] = (
-                            CREDIT_REWARD
-                        )
-
-                        # +500 пользователю
-                        current_balance = float(
-                            current_user.get(
-                                "balance",
-                                1000.0
-                            )
-                        )
-
-                        current_user["balance"] = (
-                            current_balance
-                            + CREDIT_REWARD
-                        )
-
-                        current_user["loans"] = (
-                            current_loans
-                        )
-
-                        db[selected_user] = (
-                            current_user
-                        )
-
-                        db.sync()
-
-                        st.success(
-                            f"✅ Кредит закрыт!\n\n"
-                            f"Пользователю "
-                            f"**{selected_user}** "
-                            f"начислено **+500 ₽**."
-                        )
-
-                        st.rerun()
-
-    # =========================================================
-    # ЗАКРЫТЫЕ КРЕДИТЫ
-    # =========================================================
-
-    if closed_loans:
-
-        st.divider()
-
-        st.subheader("✅ Закрытые кредиты")
-
-        for loan in closed_loans:
-
-            loan_name = loan.get(
-                "name_kredite",
-                loan.get(
-                    "name kredite",
-                    "Кредит"
-                )
-            )
-
-            amount = float(
-                loan.get("amount", 0)
-            )
-
-            closed_date = loan.get(
-                "closed_date",
-                "не указано"
-            )
-
-            reward = float(
-                loan.get(
-                    "reward",
-                    CREDIT_REWARD
-                )
-            )
-
-            with st.expander(
-                f"✅ {loan_name} — {money(amount)}"
-            ):
-
-                st.write(
-                    f"Сумма: **{money(amount)}**"
-                )
-
-                st.write(
-                    f"Закрыт: **{closed_date}**"
-                )
-
-                st.success(
-                    f"💰 Начислено: "
-                    f"+{money(reward)}"
-                )
-
-finally:
-
-    try:
-        db.close()
-    except:
-        pass
+    st.subheader("✅ Закрытые кредиты")
+    for loan in closed_loans:
+        with st.expander(f"✅ {loan.get('name_kredite', 'Кредит')} — {money(loan.get('amount', 0))}"):
+            st.write(f"Закрыт: **{loan.get('closed_date', '—')}**")
+            st.success(f"💰 Начислено: +{money(loan.get('reward', CREDIT_REWARD))}")
