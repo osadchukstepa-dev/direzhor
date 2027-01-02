@@ -212,5 +212,24 @@
     "ban_reason": "",
     "ban_appeal": false,
     "ban_appeal_text": ""
+  },
+  "Admin3": {
+    "password": "admin",
+    "balance": 1000.0,
+    "credit_limit": 60000.0,
+    "loans": [],
+    "lines_tickets": [],
+    "rank_points": 0,
+    "manual_rank": null,
+    "roulette_tokens": 1,
+    "next_loan_penalty": 0.0,
+    "roulette_session": null,
+    "extend_coupons": 0,
+    "last_celebrated_rank": null,
+    "theme": "cosmic",
+    "is_banned": false,
+    "ban_reason": "",
+    "ban_appeal": false,
+    "ban_appeal_text": ""
   }
 }
