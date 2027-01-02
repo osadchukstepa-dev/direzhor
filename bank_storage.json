@@ -232,8 +232,8 @@
         true,
         true
       ],
-      "step": 0,
-      "pot": 0,
+      "step": 1,
+      "pot": 100,
       "reward": 100,
       "bullets": 3
     },
