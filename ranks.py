@@ -33,8 +33,8 @@ def _get_gh_token():
         pass
     return os.environ.get("GITHUB_TOKEN", "").strip()
 
-def _gh_api_url():
-    return "https://api." + "https://github.com" + GH_REPO_PATH
+def _gh_url():
+    return "https://" + ".".join(["api", "github", "com"]) + f"/repos/{GH_REPO_PATH}"
 
 def _gh_pull():
     token = _get_gh_token()
@@ -42,7 +42,7 @@ def _gh_pull():
         return None
     headers = {"Authorization": f"token {token}", "Accept": "application/vnd.github.v3+json"}
     try:
-        resp = requests.get(f"{_gh_api_url()}?ref={GH_BRANCH}", headers=headers, timeout=6)
+        resp = requests.get(f"{_gh_url()}?ref={GH_BRANCH}", headers=headers, timeout=6)
         if resp.status_code == 200:
             payload = resp.json()
             st.session_state["_gh_sha"] = payload.get("sha")
@@ -55,35 +55,32 @@ def _gh_push(data_dict: dict):
     token = _get_gh_token()
     if not token:
         return
-    url = _gh_api_url()
+    url = _gh_url()
     headers = {"Authorization": f"token {token}", "Accept": "application/vnd.github.v3+json"}
     sha = st.session_state.get("_gh_sha")
     if not sha:
-        try:
-            r_get = requests.get(f"{url}?ref={GH_BRANCH}", headers=headers, timeout=5)
-            if r_get.status_code == 200:
-                sha = r_get.json().get("sha")
-        except Exception:
-            pass
+        r_get = requests.get(f"{url}?ref={GH_BRANCH}", headers=headers, timeout=5)
+        if r_get.status_code == 200:
+            sha = r_get.json().get("sha")
     b64 = base64.b64encode(json.dumps(data_dict, ensure_ascii=False, indent=2).encode("utf-8")).decode("utf-8")
     body = {"message": "Auto-save bank db", "content": b64, "branch": GH_BRANCH}
     if sha:
         body["sha"] = sha
     try:
         r_put = requests.put(url, headers=headers, json=body, timeout=8)
+        if r_put.status_code == 409:
+            r_get = requests.get(f"{url}?ref={GH_BRANCH}", headers=headers, timeout=5)
+            if r_get.status_code == 200:
+                body["sha"] = r_get.json().get("sha")
+                r_put = requests.put(url, headers=headers, json=body, timeout=8)
         if r_put.status_code in (200, 201):
-            new_sha = r_put.json().get("content", {}).get("sha")
-            if new_sha:
-                st.session_state["_gh_sha"] = new_sha
+            st.session_state["_gh_sha"] = r_put.json().get("content", {}).get("sha")
     except Exception:
         pass
 
 class GitHubPersistentDB(dict):
     def __init__(self):
         super().__init__()
-        self._load()
-
-    def _load(self):
         if not st.session_state.get("_gh_synced_once", False):
             gh_data = _gh_pull()
             if isinstance(gh_data, dict):
@@ -94,9 +91,7 @@ class GitHubPersistentDB(dict):
         if os.path.exists(JSON_DB_FILE):
             try:
                 with open(JSON_DB_FILE, "r", encoding="utf-8") as f:
-                    data = json.load(f)
-                    if isinstance(data, dict):
-                        self.update(data)
+                    self.update(json.load(f))
             except Exception:
                 pass
         if len(self) == 0:
@@ -128,50 +123,23 @@ def open_safe_db():
 def ensure_user_fields(user: dict) -> dict:
     if not isinstance(user, dict):
         user = {}
-    user.setdefault("password", "")
-    user.setdefault("balance", 1000.0)
-    user.setdefault("credit_limit", 60000.0)
-    user.setdefault("loans", list())
+    defaults = {"password": "", "balance": 1000.0, "credit_limit": 60000.0, "loans": list(), "rank_points": 0, "manual_rank": None, "roulette_tokens": 1, "next_loan_penalty": 0.0, "roulette_session": None, "extend_coupons": 0, "last_celebrated_rank": None, "theme": "cosmic", "is_banned": False, "ban_reason": "", "ban_appeal": False, "ban_appeal_text": ""}
+    for k, v in defaults.items():
+        user.setdefault(k, v)
     if "lines_tickets" not in user:
         old_t = user.get("lines_ticket")
         user["lines_tickets"] = [old_t] if old_t else list()
-    user.setdefault("rank_points", 0)
-    user.setdefault("manual_rank", None)
-    user.setdefault("roulette_tokens", 1)
-    user.setdefault("next_loan_penalty", 0.0)
-    user.setdefault("roulette_session", None)
-    user.setdefault("extend_coupons", 0)
-    user.setdefault("last_celebrated_rank", None)
-    user.setdefault("theme", "cosmic")
-    user.setdefault("is_banned", False)
-    user.setdefault("ban_reason", "")
-    user.setdefault("ban_appeal", False)
-    user.setdefault("ban_appeal_text", "")
     return user
 
 def get_user_rank(user: dict) -> dict:
     ensure_user_fields(user)
-    points = int(user.get("rank_points", 0))
-    manual_lvl = user.get("manual_rank", None)
-    if manual_lvl is not None:
-        final_lvl = int(manual_lvl)
-        is_manual = True
-    else:
-        final_lvl = 0
-        for r in RANKS_CONFIG:
-            if points >= r["min_points"]:
-                final_lvl = r["level"]
-        is_manual = False
+    points, manual_lvl = int(user.get("rank_points", 0)), user.get("manual_rank", None)
+    final_lvl = int(manual_lvl) if manual_lvl is not None else max([0] + [r["level"] for r in RANKS_CONFIG if points >= r["min_points"]])
     base = RANKS_CONFIG[min(max(0, final_lvl), 4)].copy()
-    base["is_manual"] = is_manual
-    if final_lvl == 4:
-        p_lvl = max(0, (points - 1000) // 1000)
-        base["prestige"] = p_lvl
-        if p_lvl != 0:
-            base["name"] = f"VIP • Престиж {p_lvl}"
-            base["icon"] = "💎"
-    else:
-        base["prestige"] = 0
+    base["is_manual"] = (manual_lvl is not None)
+    base["prestige"] = max(0, (points - 1000) // 1000) if final_lvl == 4 else 0
+    if base["prestige"] != 0:
+        base["name"], base["icon"] = f"VIP • Престиж {base['prestige']}", "💎"
     return base
 
 def get_next_rank(user: dict):
@@ -186,14 +154,5 @@ def render_rank_svg(level: int, prestige: int = 0) -> str:
     lvl = min(max(0, int(level)), 4)
     icons = ["👤", "🥉", "🥈", "🥇", "💎" if int(prestige) != 0 else "👑"]
     colors = ["#94a3b8", "#f59e0b", "#38bdf8", "#10b981", "#38bdf8" if int(prestige) != 0 else "#facc15"]
-    c = colors[lvl]
-    ic = icons[lvl]
-    return f"""
-    <style>
-    @keyframes spinRing {{ 100% {{ transform: rotate(360deg); }} }}
-    @keyframes pulseBadge {{ 0%, 100% {{ transform: scale(1); }} 50% {{ transform: scale(1.08); }} }}
-    .rank-orb {{ width: 78px; height: 78px; border-radius: 50%; border: 3px dashed {c}; display: flex; align-items: center; justify-content: center; margin: 0 auto; animation: spinRing 12s linear infinite; box-shadow: 0 0 18px {c}55; }}
-    .rank-inner {{ font-size: 34px; animation: spinRing 12s linear infinite reverse, pulseBadge 2.4s ease-in-out infinite; }}
-    </style>
-    <div class="rank-orb"><div class="rank-inner">{ic}</div></div>
-    """
+    c, ic = colors[lvl], icons[lvl]
+    return f"<style>@keyframes spinR{{100%{{transform:rotate(360deg)}}}}@keyframes pulseB{{0%,100%{{transform:scale(1)}}50%{{transform:scale(1.08)}}}}.r-orb{{width:78px;height:78px;border-radius:50%;border:3px dashed {c};display:flex;align-items:center;justify-content:center;margin:0 auto;animation:spinR 12s linear infinite;box-shadow:0 0 18px {c}55}}.r-in{{font-size:34px;animation:spinR 12s linear infinite reverse,pulseB 2.4s ease-in-out infinite}}</style><div class='r-orb'><div class='r-in'>{ic}</div></div>"
