@@ -1,5 +1,5 @@
 import streamlit as st
-from ranks import open_safe_db, ensure_user_fields, get_user_rank
+from ranks import THEMES_CONFIG, open_safe_db, ensure_user_fields, get_user_rank
 
 st.set_page_config(
     page_title="Elbrus bank",
@@ -22,45 +22,11 @@ for key, value in defaults.items():
     if key not in st.session_state:
         st.session_state[key] = value
 
-st.markdown(
-    """
-    <style>
-    .stApp {
-        background:
-            radial-gradient(circle at 10% 10%, rgba(120, 80, 255, 0.35), transparent 30%),
-            radial-gradient(circle at 90% 20%, rgba(0, 180, 255, 0.30), transparent 30%),
-            radial-gradient(circle at 50% 100%, rgba(255, 80, 180, 0.25), transparent 35%),
-            linear-gradient(135deg, #090914, #111329, #0b1022);
-        background-attachment: fixed;
-    }
-    .block-container { padding-top: 1.5rem; padding-bottom: 4rem; }
-    section[data-testid="stSidebar"] {
-        background: rgba(10, 12, 30, 0.85);
-        backdrop-filter: blur(25px);
-        border-right: 1px solid rgba(255,255,255,0.10);
-    }
-    .stButton > button {
-        border-radius: 16px;
-        border: 1px solid rgba(255,255,255,0.15);
-        background: rgba(255,255,255,0.08);
-        color: white;
-        backdrop-filter: blur(15px);
-    }
-    div[data-testid="stMetric"] {
-        background: rgba(255,255,255,0.07);
-        border: 1px solid rgba(255,255,255,0.12);
-        border-radius: 20px;
-        padding: 18px;
-    }
-    </style>
-    """,
-    unsafe_allow_html=True,
-)
-
 nickname = st.session_state.get("nickname", "").strip()
 current_user_rank_label = ""
 user_banned_state = False
 ban_info = {}
+active_theme_key = "cosmic"
 
 if nickname:
     try:
@@ -69,6 +35,12 @@ if nickname:
             user = ensure_user_fields(db[nickname])
             u_rank = get_user_rank(user)
             current_rank_id = f"{u_rank['level']}_{u_rank.get('prestige', 0)}"
+
+            saved_theme = user.get("theme", "cosmic")
+            if saved_theme in THEMES_CONFIG and int(u_rank["level"]) >= THEMES_CONFIG[saved_theme]["min_level"]:
+                active_theme_key = saved_theme
+            else:
+                active_theme_key = "cosmic"
 
             last_cel = user.get("last_celebrated_rank")
             if last_cel is None:
@@ -99,6 +71,30 @@ if nickname:
                 }
     except Exception as e:
         st.error(f"Ошибка базы данных: {e}")
+
+theme_css = THEMES_CONFIG.get(active_theme_key, THEMES_CONFIG["cosmic"])["css"]
+
+st.markdown(
+    f"""
+    <style>
+    {theme_css}
+    .block-container {{ padding-top: 1.5rem; padding-bottom: 4rem; }}
+    section[data-testid="stSidebar"] {{
+        background: rgba(10, 12, 30, 0.85);
+        backdrop-filter: blur(25px);
+        border-right: 1px solid rgba(255,255,255,0.10);
+    }}
+    .stButton > button {{
+        border-radius: 16px;
+        border: 1px solid rgba(255,255,255,0.15);
+        background: rgba(255,255,255,0.08);
+        color: white;
+        backdrop-filter: blur(15px);
+    }}
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
 
 with st.sidebar:
     if nickname:
@@ -181,4 +177,3 @@ if st.session_state.is_admin:
 
 pg = st.navigation(pages_list, position="top")
 pg.run()
-
