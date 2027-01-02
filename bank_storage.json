@@ -225,7 +225,7 @@
     "next_loan_penalty": 0.0,
     "roulette_session": null,
     "extend_coupons": 0,
-    "last_celebrated_rank": null,
+    "last_celebrated_rank": "0_0",
     "theme": "cosmic",
     "is_banned": false,
     "ban_reason": "",
