@@ -18,6 +18,8 @@ db = open_safe_db()
 
 if user_name not in db:
     db[user_name] = ensure_user_fields({})
+    db.sync()
+
 user = ensure_user_fields(db[user_name])
 
 user_rank = get_user_rank(user)
