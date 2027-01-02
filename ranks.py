@@ -7,7 +7,6 @@ import streamlit as st
 
 DB_FILE = "server_bank_db"
 JSON_DB_FILE = "bank_storage.json"
-GH_API_BASE = "https://github.com"
 GH_REPO_PATH = "osadchukstepa-dev/direzhor/contents/bank_storage.json"
 GH_BRANCH = "main"
 
@@ -20,26 +19,10 @@ RANKS_CONFIG = [
 ]
 
 THEMES_CONFIG = {
-    "cosmic": {
-        "name": "🌌 Неоновый космос (Базовая)",
-        "min_level": 0,
-        "css": ".stApp { background: radial-gradient(circle at 10% 10%, rgba(120, 80, 255, 0.35), transparent 30%), linear-gradient(135deg, #090914, #111329, #0b1022); background-attachment: fixed; } div[data-testid='stMetric'] { background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.12); border-radius: 20px; padding: 18px; }"
-    },
-    "emerald": {
-        "name": "🌲 Изумрудный банк (от Проверенного)",
-        "min_level": 2,
-        "css": ".stApp { background: radial-gradient(circle at 15% 15%, rgba(16, 185, 129, 0.30), transparent 35%), linear-gradient(135deg, #04130d, #0a241b, #061812); background-attachment: fixed; } div[data-testid='stMetric'] { background: rgba(16, 185, 129, 0.09); border: 1px solid rgba(52, 211, 153, 0.25); border-radius: 20px; padding: 18px; }"
-    },
-    "crimson": {
-        "name": "🌅 Закатный киберпанк (от Надежного)",
-        "min_level": 3,
-        "css": ".stApp { background: radial-gradient(circle at 15% 10%, rgba(244, 63, 94, 0.32), transparent 35%), linear-gradient(135deg, #16070d, #290d19, #180912); background-attachment: fixed; } div[data-testid='stMetric'] { background: rgba(244, 63, 94, 0.09); border: 1px solid rgba(251, 113, 133, 0.28); border-radius: 20px; padding: 18px; }"
-    },
-    "gold_vip": {
-        "name": "👑 Золото Эльбруса (Эксклюзив VIP)",
-        "min_level": 4,
-        "css": ".stApp { background: radial-gradient(circle at 20% 15%, rgba(234, 179, 8, 0.28), transparent 35%), linear-gradient(135deg, #0d0b07, #1c170d, #120f08); background-attachment: fixed; } div[data-testid='stMetric'] { background: rgba(234, 179, 8, 0.10); border: 1px solid rgba(250, 204, 21, 0.40); border-radius: 20px; padding: 18px; }"
-    }
+    "cosmic": {"name": "🌌 Неоновый космос (Базовая)", "min_level": 0, "css": ".stApp { background: radial-gradient(circle at 10% 10%, rgba(120, 80, 255, 0.35), transparent 30%), linear-gradient(135deg, #090914, #111329, #0b1022); background-attachment: fixed; } div[data-testid='stMetric'] { background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.12); border-radius: 20px; padding: 18px; }"},
+    "emerald": {"name": "🌲 Изумрудный банк (от Проверенного)", "min_level": 2, "css": ".stApp { background: radial-gradient(circle at 15% 15%, rgba(16, 185, 129, 0.30), transparent 35%), linear-gradient(135deg, #04130d, #0a241b, #061812); background-attachment: fixed; } div[data-testid='stMetric'] { background: rgba(16, 185, 129, 0.09); border: 1px solid rgba(52, 211, 153, 0.25); border-radius: 20px; padding: 18px; }"},
+    "crimson": {"name": "🌅 Закатный киберпанк (от Надежного)", "min_level": 3, "css": ".stApp { background: radial-gradient(circle at 15% 10%, rgba(244, 63, 94, 0.32), transparent 35%), linear-gradient(135deg, #16070d, #290d19, #180912); background-attachment: fixed; } div[data-testid='stMetric'] { background: rgba(244, 63, 94, 0.09); border: 1px solid rgba(251, 113, 133, 0.28); border-radius: 20px; padding: 18px; }"},
+    "gold_vip": {"name": "👑 Золото Эльбруса (Эксклюзив VIP)", "min_level": 4, "css": ".stApp { background: radial-gradient(circle at 20% 15%, rgba(234, 179, 8, 0.28), transparent 35%), linear-gradient(135deg, #0d0b07, #1c170d, #120f08); background-attachment: fixed; } div[data-testid='stMetric'] { background: rgba(234, 179, 8, 0.10); border: 1px solid rgba(250, 204, 21, 0.40); border-radius: 20px; padding: 18px; }"}
 }
 
 def _get_gh_token():
@@ -50,13 +33,16 @@ def _get_gh_token():
         pass
     return os.environ.get("GITHUB_TOKEN", "").strip()
 
+def _gh_api_url():
+    return "https://api." + "https://github.com" + GH_REPO_PATH
+
 def _gh_pull():
     token = _get_gh_token()
     if not token:
         return None
     headers = {"Authorization": f"token {token}", "Accept": "application/vnd.github.v3+json"}
     try:
-        resp = requests.get(f"{GH_API_BASE}{GH_REPO_PATH}?ref={GH_BRANCH}", headers=headers, timeout=6)
+        resp = requests.get(f"{_gh_api_url()}?ref={GH_BRANCH}", headers=headers, timeout=6)
         if resp.status_code == 200:
             payload = resp.json()
             st.session_state["_gh_sha"] = payload.get("sha")
@@ -69,7 +55,7 @@ def _gh_push(data_dict: dict):
     token = _get_gh_token()
     if not token:
         return
-    url = GH_API_BASE + GH_REPO_PATH
+    url = _gh_api_url()
     headers = {"Authorization": f"token {token}", "Accept": "application/vnd.github.v3+json"}
     sha = st.session_state.get("_gh_sha")
     if not sha:
@@ -206,17 +192,8 @@ def render_rank_svg(level: int, prestige: int = 0) -> str:
     <style>
     @keyframes spinRing {{ 100% {{ transform: rotate(360deg); }} }}
     @keyframes pulseBadge {{ 0%, 100% {{ transform: scale(1); }} 50% {{ transform: scale(1.08); }} }}
-    .rank-orb {{
-        width: 78px; height: 78px; border-radius: 50%;
-        border: 3px dashed {c};
-        display: flex; align-items: center; justify-content: center;
-        margin: 0 auto; animation: spinRing 12s linear infinite;
-        box-shadow: 0 0 18px {c}55;
-    }}
-    .rank-inner {{
-        font-size: 34px;
-        animation: spinRing 12s linear infinite reverse, pulseBadge 2.4s ease-in-out infinite;
-    }}
+    .rank-orb {{ width: 78px; height: 78px; border-radius: 50%; border: 3px dashed {c}; display: flex; align-items: center; justify-content: center; margin: 0 auto; animation: spinRing 12s linear infinite; box-shadow: 0 0 18px {c}55; }}
+    .rank-inner {{ font-size: 34px; animation: spinRing 12s linear infinite reverse, pulseBadge 2.4s ease-in-out infinite; }}
     </style>
     <div class="rank-orb"><div class="rank-inner">{ic}</div></div>
     """
