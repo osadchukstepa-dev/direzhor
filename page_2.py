@@ -1,5 +1,5 @@
 import streamlit as st
-from ranks import RANKS_CONFIG, THEMES_CONFIG, open_safe_db, ensure_user_fields, get_user_rank, get_next_rank, render_rank_svg
+from ranks import RANKS_CONFIG, THEMES_CONFIG, open_safe_db, ensure_user_fields, get_user_rank, get_next_rank
 
 username = st.session_state.get("nickname", "").strip()
 st.title("🏠 Elbrus bank")
@@ -36,12 +36,7 @@ st.session_state.b = balance
 account_tab, credits_tab = st.tabs(["👤 Профиль", "💳 Кредиты и Прогресс"])
 
 with account_tab:
-    col_hi, col_badge = st.columns([4, 1])
-    with col_hi:
-        st.subheader(f"Привет, {username}")
-        st.caption(f"Текущее звание: **{current_rank['icon']} {current_rank['name']}**")
-    with col_badge:
-        st.markdown(render_rank_svg(current_rank["level"], current_rank.get("prestige", 0)), unsafe_allow_html=True)
+    st.subheader(f"Привет, {username} 👋")
 
     c1, c2, c3, c4 = st.columns(4)
     c1.metric("💰 Баланс", f"{balance:,.2f} ₽".replace(",", " "))
@@ -115,12 +110,8 @@ with credits_tab:
 
     chosen = RANKS_CONFIG[st.session_state.selected_rank_info]
 
-    col_title, col_prev_svg = st.columns([4, 1])
-    with col_title:
-        st.markdown(f"### {chosen['icon']} Звание: {chosen['name']}")
-        st.caption(chosen["desc"])
-    with col_prev_svg:
-        st.markdown(render_rank_svg(chosen["level"], 0), unsafe_allow_html=True)
+    st.markdown(f"### {chosen['icon']} Звание: {chosen['name']}")
+    st.caption(chosen["desc"])
 
     ic1, ic2, ic3 = st.columns(3)
     ic1.metric("⭐ Нужно очков", f"{chosen['min_points']} шт.")
