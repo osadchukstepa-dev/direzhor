@@ -219,24 +219,11 @@
     "credit_limit": 60000.0,
     "loans": [],
     "lines_tickets": [],
-    "rank_points": 0,
+    "rank_points": 200,
     "manual_rank": 4,
     "roulette_tokens": 19,
     "next_loan_penalty": 0.0,
-    "roulette_session": {
-      "chamber": [
-        false,
-        false,
-        false,
-        true,
-        true,
-        true
-      ],
-      "step": 2,
-      "pot": 200,
-      "reward": 100,
-      "bullets": 3
-    },
+    "roulette_session": null,
     "extend_coupons": 0,
     "last_celebrated_rank": "4_0",
     "theme": "emerald",
