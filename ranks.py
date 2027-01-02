@@ -34,7 +34,8 @@ def _get_gh_token():
     return os.environ.get("GITHUB_TOKEN", "").strip()
 
 def _gh_url():
-    return "https://" + ".".join(["api", "github", "com"]) + f"/repos/{GH_REPO_PATH}"
+    host = ".".join(["api", "github", "com"])
+    return f"https://{host}/repos/{GH_REPO_PATH}"
 
 def _gh_pull():
     token = _get_gh_token()
@@ -149,10 +150,3 @@ def get_next_rank(user: dict):
         return {"level": 4, "name": f"VIP • Престиж {nxt_p}", "icon": "💎", "min_points": 1000 + nxt_p * 1000, "rate_mod": -0.10, "allow_lines": True, "desc": "Новый уровень бесконечного престижа!", "is_prestige_step": True}
     nxt_lvl = cur["level"] + 1
     return RANKS_CONFIG[nxt_lvl] if nxt_lvl in range(0, len(RANKS_CONFIG)) else None
-
-def render_rank_svg(level: int, prestige: int = 0) -> str:
-    lvl = min(max(0, int(level)), 4)
-    icons = ["👤", "🥉", "🥈", "🥇", "💎" if int(prestige) != 0 else "👑"]
-    colors = ["#94a3b8", "#f59e0b", "#38bdf8", "#10b981", "#38bdf8" if int(prestige) != 0 else "#facc15"]
-    c, ic = colors[lvl], icons[lvl]
-    return f"<style>@keyframes spinR{{100%{{transform:rotate(360deg)}}}}@keyframes pulseB{{0%,100%{{transform:scale(1)}}50%{{transform:scale(1.08)}}}}.r-orb{{width:78px;height:78px;border-radius:50%;border:3px dashed {c};display:flex;align-items:center;justify-content:center;margin:0 auto;animation:spinR 12s linear infinite;box-shadow:0 0 18px {c}55}}.r-in{{font-size:34px;animation:spinR 12s linear infinite reverse,pulseB 2.4s ease-in-out infinite}}</style><div class='r-orb'><div class='r-in'>{ic}</div></div>"
