@@ -220,7 +220,7 @@
     "loans": [],
     "lines_tickets": [],
     "rank_points": 0,
-    "manual_rank": 0,
+    "manual_rank": 1,
     "roulette_tokens": 1,
     "next_loan_penalty": 0.0,
     "roulette_session": null,
