@@ -221,9 +221,22 @@
     "lines_tickets": [],
     "rank_points": 0,
     "manual_rank": 4,
-    "roulette_tokens": 20,
+    "roulette_tokens": 19,
     "next_loan_penalty": 0.0,
-    "roulette_session": null,
+    "roulette_session": {
+      "chamber": [
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ],
+      "step": 0,
+      "pot": 0,
+      "reward": 100,
+      "bullets": 3
+    },
     "extend_coupons": 0,
     "last_celebrated_rank": "4_0",
     "theme": "emerald",
